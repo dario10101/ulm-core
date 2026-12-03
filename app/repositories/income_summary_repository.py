@@ -8,7 +8,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal, NamedTuple, Protocol
 
-IncomeGroupBy = Literal["source", "subcategory", "tag", "month", "year"]
+IncomeGroupBy = Literal["source", "subcategory", "tag", "month", "year", "day"]
 IncomeStack = Literal["source", "subcategory"]
 IncomeKindName = Literal["direct", "interest"]
 

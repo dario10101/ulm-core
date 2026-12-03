@@ -384,3 +384,17 @@ def test_summary_empty_and_invalid_group_by(db_session):
     assert (empty["total"], empty["count"], empty["buckets"]) == (0, 0, [])
     response = client.get("/api/v1/incomes/summary", params={"group_by": "weekday"})
     assert response.status_code == 422
+
+
+def test_summary_by_day_within_a_month(db_session):
+    _seed_summary_data(db_session)
+
+    by_day = _summary("day", start_date="2026-02-01", end_date="2026-02-28", stack_by="source")
+
+    assert [(b["key"], b["total"]) for b in by_day["buckets"]] == [
+        ("2026-02-01", -10),
+        ("2026-02-15", 500),
+        ("2026-02-20", 200),
+    ]
+    assert by_day["stack_by"] == "source"
+    assert by_day["buckets"][1]["segments"][0]["label"] == "Salario"

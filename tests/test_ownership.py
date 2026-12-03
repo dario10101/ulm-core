@@ -198,6 +198,7 @@ def test_another_users_week_task_returns_404(other_user):
     assert client.patch(url, json={"status": "COMPLETE"}).status_code == 404
     update = {"name": "Pisada", "importance": "STANDARD", "category_id": own_category_id}
     assert client.put(url, json=update).status_code == 404
+    assert client.post(f"{url}/move-next-day").status_code == 404
     assert client.delete(url).status_code == 404
 
     with acting_as(other_user):

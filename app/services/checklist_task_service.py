@@ -11,6 +11,7 @@ from app.schemas.checklist import CategoryStatus, Importance, TaskRead, TaskStat
 from app.services.errors import (
     CategoryNotFoundError,
     TaskNotFoundError,
+    TaskOnLastDayError,
     WeekClosedError,
     WeekNotFoundError,
 )
@@ -105,6 +106,26 @@ class ChecklistTaskService:
         task.importance = importance.value
         task.category_id = category_id
         task.detail = detail
+        task.last_modified_date = datetime.now(UTC)
+        self._task_repository.flush()
+        return checklist_task_to_read(task)
+
+    def move_to_next_day(self, user_id: int, task_id: int) -> TaskRead:
+        """Pasa la tarea al dia siguiente dentro de su misma semana (conserva
+        estado y demas campos). La semana puede tener menos de 7 dias y empezar
+        en cualquier dia, asi que el limite se calcula por desplazamiento desde
+        first_day, no por numero de dia."""
+        task = self._get_owned_open_task(user_id, task_id)
+        week = self._week_repository.get(task.cl_week_id, user_id=user_id)
+        assert week is not None  # ya validada en _get_owned_open_task
+
+        day = int(task.day_of_week)
+        offset = (day - week.first_day.isoweekday()) % 7
+        span = (week.last_day - week.first_day).days
+        if offset >= span:
+            raise TaskOnLastDayError(task_id)
+
+        task.day_of_week = str(day % 7 + 1)
         task.last_modified_date = datetime.now(UTC)
         self._task_repository.flush()
         return checklist_task_to_read(task)

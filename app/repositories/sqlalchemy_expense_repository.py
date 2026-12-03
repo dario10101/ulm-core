@@ -25,6 +25,7 @@ def _filter_conditions(
     tag_ids: Sequence[int] | None,
     min_amount: Decimal | None,
     max_amount: Decimal | None,
+    name: str | None = None,
 ) -> list[ColumnElement[bool]]:
     """Filtros comunes al listado y al resumen: ambos deben ver exactamente
     el mismo conjunto de gastos para que los numeros cuadren."""
@@ -43,11 +44,14 @@ def _filter_conditions(
         conditions.append(Expense.amount >= min_amount)
     if max_amount is not None:
         conditions.append(Expense.amount <= max_amount)
+    if name:
+        # Coincidencia exacta sin distinguir mayusculas (ni espacios de borde).
+        conditions.append(func.lower(func.trim(Expense.name)) == name.strip().lower())
     return conditions
 
 
 def _period_key(parts: Sequence[object]) -> str:
-    """("2026", "9") -> "2026-09"; ("2026",) -> "2026"."""
+    """("2026", "9") -> "2026-09"; ("2026",) -> "2026"; ("2026", "9", "5") -> "2026-09-05"."""
     return "-".join(
         f"{int(part):04d}" if i == 0 else f"{int(part):02d}" for i, part in enumerate(parts)
     )
@@ -96,6 +100,7 @@ class SqlAlchemyExpenseRepository:
         max_amount: Decimal | None,
         offset: int,
         limit: int,
+        name: str | None = None,
     ) -> tuple[Sequence[Expense], int]:
         conditions = _filter_conditions(
             user_id=user_id,
@@ -106,6 +111,7 @@ class SqlAlchemyExpenseRepository:
             tag_ids=tag_ids,
             min_amount=min_amount,
             max_amount=max_amount,
+            name=name,
         )
 
         total = self._db.scalar(select(func.count()).select_from(Expense).where(*conditions))
@@ -135,6 +141,7 @@ class SqlAlchemyExpenseRepository:
         tag_ids: Sequence[int] | None,
         min_amount: Decimal | None,
         max_amount: Decimal | None,
+        name: str | None = None,
     ) -> tuple[Sequence[ExpenseSummaryRow], Decimal, int]:
         conditions = _filter_conditions(
             user_id=user_id,
@@ -145,6 +152,7 @@ class SqlAlchemyExpenseRepository:
             tag_ids=tag_ids,
             min_amount=min_amount,
             max_amount=max_amount,
+            name=name,
         )
         total_amount = func.sum(Expense.amount)
 
@@ -196,7 +204,11 @@ class SqlAlchemyExpenseRepository:
             # extract() en vez de date_trunc: funciona igual en Postgres y en
             # el SQLite de los tests (SQLAlchemy lo traduce a strftime ahi).
             year = extract("year", Expense.recorded_on)
-            period = [year] if group_by == "year" else [year, extract("month", Expense.recorded_on)]
+            period = [year]
+            if group_by in ("month", "day"):
+                period.append(extract("month", Expense.recorded_on))
+            if group_by == "day":
+                period.append(extract("day", Expense.recorded_on))
             result = self._db.execute(
                 select(*period, total_amount, func.count(Expense.id))
                 .where(*conditions)
@@ -242,6 +254,23 @@ class SqlAlchemyExpenseRepository:
             select(func.coalesce(total_amount, 0), func.count(Expense.id)).where(*conditions)
         ).one()
         return rows, Decimal(grand_total), grand_count
+
+    def list_names(self, *, user_id: int, prefix: str, limit: int) -> Sequence[str]:
+        # Se agrupa por el nombre normalizado (una sola variante de escritura
+        # por nombre: no sugerir "Uber" y "uber" como dos opciones) y se ordena
+        # por uso. Los comodines de LIKE en el prefijo se escapan.
+        normalized = func.lower(func.trim(Expense.name))
+        pattern = (
+            prefix.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        )
+        result = self._db.execute(
+            select(func.max(func.trim(Expense.name)), func.count(Expense.id))
+            .where(Expense.user_id == user_id, normalized.like(f"{pattern}%", escape="\\"))
+            .group_by(normalized)
+            .order_by(func.count(Expense.id).desc(), normalized)
+            .limit(limit)
+        )
+        return [name for name, _ in result]
 
     def update(
         self,

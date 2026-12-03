@@ -474,3 +474,89 @@ def test_expense_name_is_stored_in_uppercase(db_session):
 
     assert response.status_code == 201
     assert response.json()["name"] == "MERCADO DE LA SEMANA"
+
+
+def _create_named(
+    category_id: int, payment_method_id: int, name: str, recorded_on: str, amount=1000
+):
+    response = client.post(
+        "/api/v1/expenses/",
+        json={
+            "name": name,
+            "amount": amount,
+            "recorded_on": recorded_on,
+            "payment_method_id": payment_method_id,
+            "category_id": category_id,
+        },
+    )
+    assert response.status_code == 201
+
+
+def test_list_and_summary_filter_by_exact_name_case_insensitive(db_session):
+    category_id, payment_method_id, _tag_id = _seed_catalog(db_session)
+    _create_named(category_id, payment_method_id, "Uber", "2026-09-01", 1000)
+    _create_named(category_id, payment_method_id, "uber", "2026-09-02", 2000)
+    _create_named(category_id, payment_method_id, "Uber Eats", "2026-09-03", 4000)
+
+    listed = client.get("/api/v1/expenses/", params={"name": "  uBeR "}).json()
+    assert listed["total"] == 2
+    assert {item["name"] for item in listed["items"]} == {"UBER"}
+
+    summary = client.get(
+        "/api/v1/expenses/summary", params={"group_by": "category", "name": "uber"}
+    ).json()
+    assert summary["total"] == 3000
+
+
+def test_summarize_expenses_by_day(db_session):
+    category_id, payment_method_id, _tag_id = _seed_catalog(db_session)
+    _create_named(category_id, payment_method_id, "A", "2026-09-05", 1000)
+    _create_named(category_id, payment_method_id, "B", "2026-09-05", 500)
+    _create_named(category_id, payment_method_id, "C", "2026-09-07", 200)
+
+    by_day = client.get(
+        "/api/v1/expenses/summary",
+        params={"group_by": "day", "start_date": "2026-09-01", "end_date": "2026-09-30"},
+    ).json()
+    assert [(b["key"], b["total"], b["count"]) for b in by_day["buckets"]] == [
+        ("2026-09-05", 1500, 2),
+        ("2026-09-07", 200, 1),
+    ]
+    assert by_day["buckets"][0]["segments"][0]["label"] == "Groceries"
+
+
+def test_expense_name_suggestions_by_prefix_most_used_first(db_session):
+    category_id, payment_method_id, _tag_id = _seed_catalog(db_session)
+    _create_named(category_id, payment_method_id, "Uber Eats", "2026-09-01")
+    _create_named(category_id, payment_method_id, "Uber", "2026-09-01")
+    _create_named(category_id, payment_method_id, "uber", "2026-09-02")
+    _create_named(category_id, payment_method_id, "Mercado", "2026-09-02")
+    _create_named(category_id, payment_method_id, "100% jugo", "2026-09-02")
+
+    response = client.get("/api/v1/expenses/names", params={"q": "ub"})
+    assert response.status_code == 200
+    assert response.json() == ["UBER", "UBER EATS"]
+
+    # Los comodines de LIKE se toman literales.
+    assert client.get("/api/v1/expenses/names", params={"q": "%"}).json() == []
+    assert client.get("/api/v1/expenses/names", params={"q": "100%"}).json() == ["100% JUGO"]
+
+
+def test_expense_name_suggestions_only_include_own_expenses(db_session):
+    category_id, payment_method_id, _tag_id = _seed_catalog(db_session)
+    other = User(id=999, name="Otra persona", email="otra@example.com", timezone="America/Bogota")
+    db_session.add(other)
+    db_session.flush()
+    db_session.add(
+        Expense(
+            user_id=other.id,
+            name="SECRETO",
+            amount=1,
+            recorded_on=date(2026, 9, 1),
+            category_id=category_id,
+            payment_method_id=payment_method_id,
+        )
+    )
+    db_session.commit()
+
+    assert client.get("/api/v1/expenses/names", params={"q": "sec"}).json() == []

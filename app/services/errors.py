@@ -127,6 +127,10 @@ class TaskNotFoundError(NotFoundError):
     """La tarea de semana solicitada no existe (o no es del usuario)."""
 
 
+class TaskOnLastDayError(ConflictError):
+    """La tarea ya esta en el ultimo dia de su semana: no hay dia siguiente."""
+
+
 class TemplateTaskNotFoundError(NotFoundError):
     """La tarea de template (o el dia pedido dentro de ella) no existe."""
 

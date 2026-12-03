@@ -68,8 +68,10 @@ def list_expenses(
     tag_ids: list[int] | None = Query(default=None),
     min_amount: float | None = Query(default=None, ge=0),
     max_amount: float | None = Query(default=None, ge=0),
+    # Nombre exacto, sin distinguir mayusculas.
+    name: str | None = Query(default=None, max_length=200),
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=10, ge=1, le=100),
+    page_size: int = Query(default=10, ge=1, le=200),
     user_id: int = Depends(get_current_user_id),
     service: ExpenseService = Depends(get_expense_service),
 ) -> ExpensePage:
@@ -82,6 +84,7 @@ def list_expenses(
         tag_ids=tag_ids,
         min_amount=Decimal(str(min_amount)) if min_amount is not None else None,
         max_amount=Decimal(str(max_amount)) if max_amount is not None else None,
+        name=name,
         page=page,
         page_size=page_size,
     )
@@ -101,6 +104,7 @@ def summarize_expenses(
     tag_ids: list[int] | None = Query(default=None),
     min_amount: float | None = Query(default=None, ge=0),
     max_amount: float | None = Query(default=None, ge=0),
+    name: str | None = Query(default=None, max_length=200),
     user_id: int = Depends(get_current_user_id),
     service: ExpenseService = Depends(get_expense_service),
 ) -> ExpenseSummaryRead:
@@ -115,7 +119,19 @@ def summarize_expenses(
         tag_ids=tag_ids,
         min_amount=Decimal(str(min_amount)) if min_amount is not None else None,
         max_amount=Decimal(str(max_amount)) if max_amount is not None else None,
+        name=name,
     )
+
+
+@router.get("/names", response_model=list[str])
+def suggest_expense_names(
+    q: str = Query(min_length=1, max_length=200),
+    limit: int = Query(default=8, ge=1, le=20),
+    user_id: int = Depends(get_current_user_id),
+    service: ExpenseService = Depends(get_expense_service),
+) -> list[str]:
+    """Autocompletado del nombre al registrar un gasto."""
+    return service.suggest_names(user_id=user_id, prefix=q, limit=limit)
 
 
 @router.put("/{expense_id}", response_model=ExpenseRead)

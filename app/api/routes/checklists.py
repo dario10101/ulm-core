@@ -45,6 +45,7 @@ from app.services.errors import (
     DuplicateCategoryNameError,
     InvalidWeekRangeError,
     TaskNotFoundError,
+    TaskOnLastDayError,
     TemplateTaskNotFoundError,
     WeekAlreadyClosedError,
     WeekAlreadyOpenError,
@@ -329,6 +330,27 @@ def update_task(
         )
     except CategoryNotFoundError:
         raise HTTPException(status_code=404, detail="Categoria no encontrada")
+
+
+@router.post("/tasks/{task_id}/move-next-day", response_model=TaskRead)
+def move_task_to_next_day(
+    task_id: int,
+    user_id: int = Depends(get_current_user_id),
+    service: ChecklistTaskService = Depends(get_checklist_task_service),
+) -> TaskRead:
+    """Mueve la tarea al dia siguiente de su semana (modo Edit del checklist)."""
+    try:
+        return service.move_to_next_day(user_id, task_id)
+    except TaskNotFoundError:
+        raise HTTPException(status_code=404, detail="Tarea no encontrada")
+    except WeekClosedError:
+        raise HTTPException(
+            status_code=409, detail="La semana ya esta cerrada, no se puede modificar"
+        )
+    except TaskOnLastDayError:
+        raise HTTPException(
+            status_code=409, detail="La tarea ya esta en el ultimo dia de la semana"
+        )
 
 
 @router.delete("/tasks/{task_id}", status_code=204)

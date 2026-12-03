@@ -11,7 +11,7 @@ from typing import Literal, NamedTuple, Protocol
 
 from app.db.models.finance import Expense, Tag
 
-ExpenseGroupBy = Literal["category", "tag", "payment_method", "month", "year"]
+ExpenseGroupBy = Literal["category", "tag", "payment_method", "month", "year", "day"]
 
 
 class ExpenseSummarySegmentRow(NamedTuple):
@@ -65,6 +65,7 @@ class ExpenseRepository(Protocol):
         max_amount: Decimal | None,
         offset: int,
         limit: int,
+        name: str | None = None,
     ) -> tuple[Sequence[Expense], int]: ...
 
     def summarize(
@@ -79,10 +80,16 @@ class ExpenseRepository(Protocol):
         tag_ids: Sequence[int] | None,
         min_amount: Decimal | None,
         max_amount: Decimal | None,
+        name: str | None = None,
     ) -> tuple[Sequence[ExpenseSummaryRow], Decimal, int]:
         """Grupos + total y cantidad globales del filtro. El total global se
         calcula aparte: agrupando por tag un gasto con 2 tags cuenta 2 veces,
         asi que sumar los grupos no daria el gasto real."""
+        ...
+
+    def list_names(self, *, user_id: int, prefix: str, limit: int) -> Sequence[str]:
+        """Nombres distintos de gastos del usuario que empiezan por `prefix`
+        (sin distinguir mayusculas), los mas usados primero. Para autocompletar."""
         ...
 
     def update(

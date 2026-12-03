@@ -1339,3 +1339,44 @@ def test_close_week_without_bonus_keeps_plain_score(db_session):
     )
     assert closed.json()["score"] == 7
     assert _day_scores(db_session, week_id)[(cats["A"], 1)] == (2, 3)
+
+
+# --- Mover tarea al dia siguiente ---
+
+
+def test_move_task_to_next_day_until_the_last_day_of_the_week():
+    """Semana corta (3 dias) que arranca en cualquier dia: el limite es su
+    last_day, no el domingo."""
+    category_id = _make_category("Move next day")
+    first = TODAY + timedelta(days=200)
+    week = client.post(
+        "/api/v1/checklists/weeks",
+        json={"first_day": first.isoformat(), "last_day": _d(202)},
+    ).json()
+    first_weekday = first.isoweekday()
+    created = client.post(
+        f"/api/v1/checklists/weeks/{week['id']}/tasks",
+        json={
+            "name": "Movable",
+            "importance": "STANDARD",
+            "category_id": category_id,
+            "day_of_week": first_weekday,
+        },
+    ).json()
+    client.patch(f"/api/v1/checklists/tasks/{created['id']}", json={"status": "FAILED"})
+    url = f"/api/v1/checklists/tasks/{created['id']}/move-next-day"
+
+    first_move = client.post(url)
+    assert first_move.status_code == 200
+    assert first_move.json()["day_of_week"] == first_weekday % 7 + 1
+    assert first_move.json()["status"] == "FAILED"  # conserva el estado
+
+    second_move = client.post(url)
+    assert second_move.status_code == 200
+    assert second_move.json()["day_of_week"] == (first_weekday + 1) % 7 + 1
+
+    assert client.post(url).status_code == 409  # ya esta en el ultimo dia
+
+
+def test_move_unknown_task_returns_404():
+    assert client.post("/api/v1/checklists/tasks/999999/move-next-day").status_code == 404

@@ -173,7 +173,11 @@ class SqlAlchemyIncomeSummaryRepository:
         # extract() en vez de date_trunc: funciona igual en Postgres y en el
         # SQLite de los tests.
         year = extract("year", incomes.c.recorded_on)
-        period = [year] if group_by == "year" else [year, extract("month", incomes.c.recorded_on)]
+        period = [year]
+        if group_by in ("month", "day"):
+            period.append(extract("month", incomes.c.recorded_on))
+        if group_by == "day":
+            period.append(extract("day", incomes.c.recorded_on))
         total_amount = func.sum(incomes.c.amount)
         count = func.count(incomes.c.id)
 

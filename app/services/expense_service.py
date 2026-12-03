@@ -140,6 +140,14 @@ class ExpenseService:
         if not deleted:
             raise ExpenseNotFoundError(expense_id)
 
+    def suggest_names(self, *, user_id: int, prefix: str, limit: int) -> list[str]:
+        """Autocompletado del nombre: nombres ya usados que empiezan por `prefix`."""
+        if not prefix.strip():
+            return []
+        return list(
+            self._expense_repository.list_names(user_id=user_id, prefix=prefix, limit=limit)
+        )
+
     def list_expenses(
         self,
         *,
@@ -151,6 +159,7 @@ class ExpenseService:
         tag_ids: list[int] | None = None,
         min_amount: Decimal | None = None,
         max_amount: Decimal | None = None,
+        name: str | None = None,
         page: int,
         page_size: int,
     ) -> tuple[list[ExpenseRead], int, int]:
@@ -164,6 +173,7 @@ class ExpenseService:
             tag_ids=tag_ids,
             min_amount=min_amount,
             max_amount=max_amount,
+            name=name,
             offset=offset,
             limit=page_size,
         )
@@ -182,6 +192,7 @@ class ExpenseService:
         tag_ids: list[int] | None = None,
         min_amount: Decimal | None = None,
         max_amount: Decimal | None = None,
+        name: str | None = None,
     ) -> ExpenseSummaryRead:
         rows, total, count = self._expense_repository.summarize(
             user_id=user_id,
@@ -193,6 +204,7 @@ class ExpenseService:
             tag_ids=tag_ids,
             min_amount=min_amount,
             max_amount=max_amount,
+            name=name,
         )
         return ExpenseSummaryRead(
             group_by=group_by,

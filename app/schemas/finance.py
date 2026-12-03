@@ -162,6 +162,7 @@ class ExpenseSummaryGroupBy(str, Enum):
     PAYMENT_METHOD = "payment_method"
     MONTH = "month"
     YEAR = "year"
+    DAY = "day"
 
 
 class ExpenseSummarySegment(BaseModel):
@@ -179,7 +180,7 @@ class ExpenseSummaryBucket(BaseModel):
     color_key: str | None
     total: float
     count: int
-    # Solo en month/year: desglose del periodo por categoria (mayor a menor).
+    # Solo en periodos (day/month/year): desglose por categoria (mayor a menor).
     segments: list[ExpenseSummarySegment] = Field(default_factory=list)
 
 
@@ -385,6 +386,7 @@ class IncomeSummaryGroupBy(str, Enum):
     TAG = "tag"
     MONTH = "month"
     YEAR = "year"
+    DAY = "day"
 
 
 class IncomeStackBy(str, Enum):

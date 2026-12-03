@@ -13,7 +13,11 @@ from app.schemas.finance import (
     IncomeSummarySegment,
 )
 
-_PERIOD_GROUPS = (IncomeSummaryGroupBy.MONTH, IncomeSummaryGroupBy.YEAR)
+_PERIOD_GROUPS = (
+    IncomeSummaryGroupBy.MONTH,
+    IncomeSummaryGroupBy.YEAR,
+    IncomeSummaryGroupBy.DAY,
+)
 
 
 class IncomeSummaryService:

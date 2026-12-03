@@ -73,7 +73,7 @@ def get_income_options(
 def summarize_incomes(
     group_by: IncomeSummaryGroupBy = Query(),
     stack_by: IncomeStackBy | None = Query(
-        default=None, description="Desglose por periodo (solo month/year)"
+        default=None, description="Desglose por periodo (solo day/month/year)"
     ),
     kind: IncomeKindFilter | None = Query(default=None, description="Sin valor: ambos"),
     start_date: date | None = Query(default=None),
@@ -120,7 +120,7 @@ def create_direct_income(
 def list_direct_incomes(
     filters: IncomeFilters = Depends(income_filters),
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=10, ge=1, le=100),
+    page_size: int = Query(default=10, ge=1, le=200),
     user_id: int = Depends(get_current_user_id),
     service: IncomeService = Depends(get_income_service),
 ) -> DirectIncomePage:
@@ -180,7 +180,7 @@ def create_interest_income(
 def list_interest_incomes(
     filters: IncomeFilters = Depends(income_filters),
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=10, ge=1, le=100),
+    page_size: int = Query(default=10, ge=1, le=200),
     user_id: int = Depends(get_current_user_id),
     service: IncomeService = Depends(get_income_service),
 ) -> InterestIncomePage:
